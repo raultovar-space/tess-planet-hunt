@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+cache/
+state/
+results/
+logs/
+*.log
+candidates.json
+paper_*/
