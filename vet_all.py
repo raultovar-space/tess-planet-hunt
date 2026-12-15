@@ -141,6 +141,27 @@ def _vet_single_inner(args):
     return key, rep
 
 
+def tri_finished(prev):
+    """True if a saved TRICERATOPS result needs no new run (success, skip, or a real error already retried once)."""
+    if "error" not in prev:
+        return True
+    if "NameResolutionError" in prev["error"]:  # the Mac was offline: says nothing about the star, always retry
+        return False
+    return prev.get("attempts", 1) >= 2
+
+
+def wait_online(log, host="mastresolver.stsci.edu"):
+    import socket
+    import time
+    while True:
+        try:
+            socket.getaddrinfo(host, 80)
+            return
+        except OSError:
+            log.warning(f"cannot resolve {host} (offline?) - waiting 60 s")
+            time.sleep(60)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--workers", type=int, default=6)
@@ -201,8 +222,8 @@ def main():
             continue
         if os.path.exists(out):
             prev = json.load(open(out))
-            if "error" not in prev or prev.get("attempts", 1) >= 2:
-                continue  # done, or already retried once
+            if tri_finished(prev):
+                continue
             attempts = prev.get("attempts", 1) + 1
         else:
             attempts = 1
@@ -212,6 +233,7 @@ def main():
         if rep["hunt"] == "C" and rep.get("type") != "duotransit":
             json.dump({"skipped": "single transit: period unconstrained"}, open(out, "w"))
             continue
+        wait_online(log)
         t0 = _t.time()
         try:
             subprocess.run([sys.executable, "-W", "ignore", os.path.join(here, "tri_one.py"), key], env=env, cwd=here,

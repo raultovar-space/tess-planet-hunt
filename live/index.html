@@ -1,0 +1,492 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>Planet Candidate Atlas — an open TESS exoplanet hunt</title>
+<meta name="description" content="An open, amateur search of NASA TESS data for repeating dips in starlight. Candidate planets only, none confirmed. Explore them on a period-radius diagram, a sky map and a 3D star map.">
+<link rel="canonical" href="https://raultovar-space.github.io/tess-planet-hunt/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230b1224'/%3E%3Ccircle cx='16' cy='16' r='9' fill='%23f0c27a'/%3E%3Ccircle cx='22' cy='15' r='3.2' fill='%230b1224'/%3E%3C/svg%3E">
+<meta property="og:type" content="website"><meta property="og:site_name" content="Planet Candidate Atlas">
+<meta property="og:title" content="Planet Candidate Atlas — an open TESS exoplanet hunt">
+<meta property="og:description" content="An open, amateur search of NASA TESS data for repeating dips in starlight. Candidate planets only, none confirmed. Explore them on a period-radius diagram, a sky map and a 3D star map.">
+<meta property="og:url" content="https://raultovar-space.github.io/tess-planet-hunt/">
+<meta name="twitter:card" content="summary"><meta name="twitter:title" content="Planet Candidate Atlas — an open TESS exoplanet hunt">
+<meta name="twitter:description" content="An open, amateur search of NASA TESS data for repeating dips in starlight. Candidate planets only, none confirmed. Explore them on a period-radius diagram, a sky map and a 3D star map.">
+<style>
+/* Layout: an instrument console. Star map (Earth at the centre) beside the selected candidate's transit; full list below. */
+:root {
+  --ground: #0b1224; --panel: #101a31; --line: #26345a; --ink: #e8eefb; --ink2: #b1bedb; --dim: #8795b8;
+  --curve: #3a9fd0; --model: #cc7a22; --link: #8fd3f5; --warn: #f0c27a;
+  --display: "Chakra Petch", "Avenir Next Condensed", "Segoe UI", sans-serif;
+  --body: "IBM Plex Sans", "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { background: var(--ground); color: var(--ink); font: 15px/1.5 var(--body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 18px 40px; }
+.wrap { max-width: 1480px; margin: 0 auto; display: grid; gap: 18px; }
+h1, h2, h3 { font-family: var(--display); font-weight: 600; margin: 0; line-height: 1.15; text-wrap: balance; }
+h1 { font-size: 26px; } h2 { font-size: 22px; } h3 { font-size: 15px; }
+p { margin: 0; } .dim { color: var(--dim); } .small { font-size: 13px; }
+button, select, input { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 6px 10px; }
+button { cursor: pointer; } button:hover { border-color: var(--link); }
+:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+
+header { display: flex; flex-wrap: wrap; gap: 10px 32px; align-items: end; justify-content: space-between; }
+header > div { display: grid; gap: 4px; min-width: 0; max-width: 62ch; }
+.run { text-align: right; } .run b { font-family: var(--display); font-weight: 600; }
+.funnel { display: flex; flex-wrap: wrap; gap: 6px 0; margin: 0; padding: 12px 0; border-block: 1px solid var(--line); list-style: none; }
+.funnel li { display: flex; align-items: baseline; gap: 8px; color: var(--ink2); }
+.funnel li + li::before { content: "\2192"; color: var(--dim); margin: 0 14px; }
+.funnel b { font: 600 20px var(--display); color: var(--ink); font-variant-numeric: tabular-nums; }
+
+.console { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+.map { position: relative; }
+#map { display: block; width: 100%; height: clamp(360px, 70vh, 700px); cursor: grab; touch-action: pan-y; border-radius: 6px;
+  background: radial-gradient(circle at 50% 50%, #142143 0%, #0d1630 45%, var(--ground) 78%); }
+#map.drag { cursor: grabbing; }
+.controls { position: absolute; right: 10px; top: 10px; display: flex; gap: 6px; }
+.controls button { min-width: 36px; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 10px; color: var(--ink2); font-size: 13px; }
+.legend span { display: inline-flex; align-items: center; gap: 7px; }
+.glyph { width: 18px; height: 18px; flex: none; }
+
+.detail { display: grid; gap: 14px; min-width: 0; }
+.title { display: grid; gap: 4px; }
+.dist { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.dist b { font: 600 44px/1 var(--display); font-variant-numeric: tabular-nums; }
+.dist span { font: 500 18px var(--display); color: var(--ink2); }
+.scene { display: block; width: 100%; height: 130px; border-radius: 6px; background: #070c1a; }
+.plot { position: relative; } .plot svg { display: block; width: 100%; height: auto; overflow: visible; }
+.plot text { font: 12px var(--body); fill: var(--dim); font-variant-numeric: tabular-nums; }
+.tip { position: absolute; pointer-events: none; background: #060b18; border: 1px solid var(--line); border-radius: 4px; padding: 6px 9px; font-size: 13px; white-space: nowrap; }
+.tip b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.keys { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--ink2); font-size: 13px; }
+.keys i { display: inline-block; vertical-align: middle; margin-right: 6px; }
+.keys .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--curve); } .keys .ln { width: 18px; height: 2px; background: var(--model); }
+dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 18px; margin: 0; padding-top: 14px; border-top: 1px solid var(--line); }
+dt { color: var(--dim); font-size: 13px; } dd { margin: 0; font: 600 18px var(--display); font-variant-numeric: tabular-nums; }
+.note { color: var(--warn); font-size: 14px; }
+
+.filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.filters input { flex: 0 1 240px; min-width: 0; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+th, td { text-align: right; padding: 8px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th:first-child, td:first-child, th:last-child, td:last-child { text-align: left; }
+th { padding: 0; } th button { width: 100%; background: none; border: 0; text-align: inherit; color: var(--ink2); padding: 8px 12px; font-size: 13px; }
+th[aria-sort="ascending"] button::after { content: " \2191"; } th[aria-sort="descending"] button::after { content: " \2193"; }
+td button { background: none; border: 0; padding: 0; color: var(--link); text-align: left; }
+tbody tr { cursor: pointer; } tbody tr:hover { background: var(--panel); } tbody tr[aria-current] { background: #18264a; }
+td .glyph { vertical-align: -4px; margin-right: 7px; }
+.charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; align-items: start; }
+.charts section { display: grid; gap: 8px; min-width: 0; } .charts .plot { position: relative; }
+.charts canvas { display: block; width: 100%; border-radius: 6px; background: #0d1630; touch-action: pan-y; }
+#pr { height: 340px; } #sky { aspect-ratio: 2 / 1; }
+.swatches { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--ink2); }
+.swatches i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+.funnel button { background: none; border: 0; padding: 0; color: var(--link); font: 600 20px var(--display); }
+.about { display: grid; gap: 10px; max-width: 80ch; padding-top: 14px; border-top: 1px solid var(--line); }
+.about a { color: var(--link); } .disclaimer { color: var(--warn); }
+@media (max-width: 980px) { .charts { grid-template-columns: minmax(0, 1fr); } #pr { height: 300px; } }
+@media (max-width: 980px) { .console { grid-template-columns: minmax(0, 1fr); } .run { text-align: left; } #map { height: 400px; } }
+@media (max-width: 480px) { dl { grid-template-columns: repeat(2, minmax(0, 1fr)); } .dist b { font-size: 36px; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Planet Candidate Atlas</h1>
+      <p class="dim">Repeating dips in starlight found in NASA TESS data. These are candidates. None is a confirmed planet.</p>
+    </div>
+    <div class="run"><p id="runline">Loading the latest run&hellip;</p><p id="fresh" class="dim small"></p></div>
+  </header>
+  <ul class="funnel" id="funnel"></ul>
+
+  <div class="console">
+    <section class="map" aria-label="Star map">
+      <canvas id="map" role="img" aria-label="3D map of candidate stars around Earth. The same stars are listed in the table below."></canvas>
+      <div class="controls"><button id="spin" type="button">Pause</button><button id="zout" type="button" aria-label="Zoom out">&minus;</button><button id="zin" type="button" aria-label="Zoom in">+</button></div>
+      <div class="legend" id="legend"></div>
+      <p class="dim small" style="margin-top:8px">True sky positions. Distance from Earth is on a log scale, and star colour follows temperature. Drag to turn, click a star to open it.</p>
+    </section>
+    <section class="detail" aria-live="polite">
+      <div class="title"><h2 id="name">&nbsp;</h2><p id="hosts" class="dim small"></p></div>
+      <div><div class="dist"><b id="ly"></b><span id="lyu"></span></div><p id="light" class="dim small"></p></div>
+      <p class="note" id="note" hidden></p>
+      <div>
+        <canvas class="scene" id="scene" role="img" aria-label="The candidate crossing its star, drawn to scale"></canvas>
+        <p class="dim small" id="scenecap" style="margin-top:6px"></p>
+      </div>
+      <div class="plot">
+        <h3>Starlight during the dip, all transits stacked</h3>
+        <svg id="curve" viewBox="0 0 600 250" role="img" aria-label="Folded light curve"></svg>
+        <div class="tip" id="tip" hidden></div>
+        <div class="keys"><span><i class="dot"></i>TESS brightness, averaged</span><span><i class="ln"></i>Best-fit planet model</span></div>
+      </div>
+      <div class="plot">
+        <h3>Depth of each transit</h3>
+        <svg id="each" viewBox="0 0 600 130" role="img" aria-label="Depth of each individual transit"></svg>
+        <div class="tip" id="tip2" hidden></div>
+      </div>
+      <dl id="facts"></dl>
+    </section>
+  </div>
+
+  <div class="charts">
+    <section aria-label="Period and radius diagram">
+      <h2>Period and size</h2>
+      <div class="plot"><canvas id="pr" role="img" aria-label="Orbital period against planet radius, both on log scales. Grey dots are known confirmed planets, coloured dots are our candidates. The same candidates are listed in the table below."></canvas><div class="tip" id="tip3" hidden></div></div>
+      <div class="swatches" id="swatches"></div>
+      <p class="dim small">Grey: confirmed planets (NASA Exoplanet Archive). Click a coloured dot to open that candidate. The shaded box is the hot-Neptune desert, where planets of this size and orbit are rare, so candidates inside it deserve extra scrutiny.</p>
+    </section>
+    <section aria-label="Sky map">
+      <h2>Where in the sky</h2>
+      <div class="plot"><canvas id="sky" role="img" aria-label="Sky map of the candidates in right ascension and declination, Mollweide projection. The same candidates are listed in the table below."></canvas><div class="tip" id="tip4" hidden></div></div>
+      <p class="dim small">Mollweide projection, right ascension increasing to the left. Hover a dot for its name, click to open it. Dots use the same colours as the diagram on the left.</p>
+    </section>
+  </div>
+
+  <section style="display:grid;gap:12px">
+    <h2>All candidates</h2>
+    <div class="filters">
+      <label for="fstatus" class="dim small">Show</label>
+      <select id="fstatus"></select>
+      <input id="fsearch" type="search" placeholder="TIC or TOI, e.g. 1296" aria-label="Search by TIC or TOI name">
+      <button id="csv" type="button">Download CSV</button>
+      <span id="count" class="dim small"></span>
+    </div>
+    <div class="scroll"><table><thead><tr id="head"></tr></thead><tbody id="rows"></tbody></table></div>
+    <p class="dim small">False-alarm chance is the TRICERATOPS false positive probability, averaged over 10 to 20 runs. Below 1.5%, with under 0.1% chance that a neighbouring star causes the dip, a candidate is marked strong. Strong still means candidate: confirming a planet takes follow-up observations. A deep check is a second, manual look that overrides the automatic result.</p>
+  </section>
+
+  <section class="about" id="about" aria-labelledby="abouth">
+    <h2 id="abouth">About and contribute compute</h2>
+    <p>This is an amateur, open search of public NASA TESS light curves for repeating dips in starlight. Anyone can run a shard of the hunt on their own computer and send back the results: see <a href="https://github.com/raultovar-space/tess-planet-hunt#contribute-compute">how to contribute compute</a>. Every shard searched adds more stars to the atlas.</p>
+    <p class="disclaimer"><b>Disclaimer.</b> Everything here is a candidate, not a planet. A dip can come from an eclipsing binary, a blended neighbour star or an instrument artefact. Candidates need follow-up by professional astronomers (more observations and independent checks) before anyone should call them planets.</p>
+  </section>
+</div>
+
+<script>
+(() => {
+const $ = id => document.getElementById(id);
+const NS = "http://www.w3.org/2000/svg";
+const STATUS = {
+  strong: "Strong candidate", testing: "Being tested now", tested: "Tested, not conclusive",
+  waiting: "Waiting for its test", nodata: "Star properties unknown", rejected: "Rejected by deep check", failed: "Test failed"
+};
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const C = { curve: css("--curve"), model: css("--model"), line: css("--line"), ink: css("--ink"), ink2: css("--ink2"), dim: css("--dim"), link: css("--link") };
+let data = null, curves = {}, sel = null, hover = null, sortKey = "snr", sortDir = -1;
+
+function el(tag, text, attrs = {}) { const e = document.createElement(tag); if (text != null) e.textContent = text; for (const k in attrs) e.setAttribute(k, attrs[k]); return e; }
+function sv(parent, tag, attrs, text) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; parent.appendChild(e); return e; }
+const fmt = (v, d = 0) => v == null ? "–" : v.toLocaleString("en-US", { maximumFractionDigits: d, minimumFractionDigits: d });
+const pct = v => v == null ? "–" : v < 0.001 ? "<0.1%" : (v * 100).toFixed(v < 0.1 ? 1 : 0) + "%";
+const lyText = c => c.ly == null ? "–" : (c.lyUncertain ? "~" : "") + fmt(c.ly);
+
+function starRGB(teff) { // blackbody approximation; grey when the temperature is unknown
+  if (teff == null) return [150, 160, 185];
+  const t = Math.min(Math.max(teff, 2500), 15000) / 100, c = v => Math.round(Math.min(255, Math.max(0, v)));
+  return [t <= 66 ? 255 : c(329.7 * Math.pow(t - 60, -0.1332)), t <= 66 ? c(99.47 * Math.log(t) - 161.1) : c(288.1 * Math.pow(t - 60, -0.0755)),
+    t >= 66 ? 255 : c(138.5 * Math.log(t - 10) - 305)];
+}
+const rgba = (a, o) => `rgba(${a[0]},${a[1]},${a[2]},${o})`;
+
+/* status is encoded by shape, so it never relies on colour */
+function glyph(ctx, x, y, r, status, col, pulse) {
+  ctx.lineWidth = 1.5; ctx.setLineDash([]);
+  const ring = (rad, dash) => { ctx.setLineDash(dash || []); ctx.beginPath(); ctx.arc(x, y, rad, 0, 7); ctx.stroke(); ctx.setLineDash([]); };
+  ctx.strokeStyle = C.ink;
+  if (status === "nodata" || status === "failed") { ctx.strokeStyle = rgba(col, 0.9); ring(r); return; }
+  if (status === "rejected") { ctx.strokeStyle = C.dim; ctx.beginPath(); ctx.moveTo(x - r - 1, y - r - 1); ctx.lineTo(x + r + 1, y + r + 1); ctx.moveTo(x + r + 1, y - r - 1); ctx.lineTo(x - r - 1, y + r + 1); ctx.stroke(); return; }
+  ctx.fillStyle = rgba(col, 1); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+  if (status === "strong") { ring(r + 3.5); ring(r + 7); }
+  if (status === "tested") { ctx.strokeStyle = C.dim; ring(r + 3.5); }
+  if (status === "testing") ring(r + 4 + pulse * 5, [3, 3]);
+}
+function glyphCanvas(status) {
+  const c = el("canvas", null, { class: "glyph", "aria-hidden": "true" }); c.width = c.height = 36;
+  const g = c.getContext("2d"); g.scale(2, 2); glyph(g, 9, 9, status === "strong" ? 2 : 3.2, status, [255, 226, 190], 0.2); return c;
+}
+
+/* ---------- star map ---------- */
+const map = $("map"), mctx = map.getContext("2d");
+let yaw = 0.6, pitch = 0.42, zoom = 1, spinning = !reduce, pts = [];
+const RINGS = [100, 300, 1000, 3000, 10000], L0 = Math.log10(30), L1 = Math.log10(14000);
+const radius = ly => Math.max(0.04, (Math.log10(Math.min(ly, 14000)) - L0) / (L1 - L0));
+function fit(cv, ctx) {
+  const d = Math.min(devicePixelRatio || 1, 2), w = cv.clientWidth, h = cv.clientHeight;
+  if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); }
+  ctx.setTransform(d, 0, 0, d, 0, 0); ctx.clearRect(0, 0, w, h); return [w, h];
+}
+function visible() {
+  const s = $("fstatus").value, nm = t => t.toLowerCase().replace(/[\s_-]/g, ""), q = nm($("fsearch").value).replace(/^tic/, "");
+  return data.candidates.filter(c => (!s || c.status === s) && (!q || String(c.tic).includes(q) || c.names.some(n => nm(n).includes(q))));
+}
+let shown = [];
+function drawMap(now) {
+  const [w, h] = fit(map, mctx), g = mctx, R = Math.min(w, h * 1.25) * 0.47 * zoom, cx = w / 2, cy = h / 2;
+  const sy = Math.sin(yaw), cyw = Math.cos(yaw), sp = Math.sin(pitch), cp = Math.cos(pitch);
+  const proj = (x, y, z) => { const a = x * cyw - y * sy, b = x * sy + y * cyw, d = b * cp - z * sp, v = b * sp + z * cp, k = 2.6 / (2.6 + d); return [cx + a * R * k, cy - v * R * k, k]; };
+  g.font = `12px ${css("--body")}`; g.textBaseline = "middle";
+  for (const ly of RINGS) {
+    const r = radius(ly); g.strokeStyle = C.line; g.lineWidth = 1; g.beginPath();
+    for (let i = 0; i <= 72; i++) { const p = proj(r * Math.cos(i / 72 * 2 * Math.PI), r * Math.sin(i / 72 * 2 * Math.PI), 0); i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]); }
+    g.stroke();
+    const a = Math.PI / 2 - yaw + Math.PI, p = proj(r * Math.cos(a), r * Math.sin(a), 0); // label at the near side of each ring
+    const t = fmt(ly) + (ly === 100 ? " light-years" : ""), tw = g.measureText(t).width;
+    g.fillStyle = "#0d1630"; g.fillRect(p[0] - tw / 2 - 4, p[1] - 8, tw + 8, 16); g.fillStyle = C.dim; g.textAlign = "center"; g.fillText(t, p[0], p[1]);
+  }
+  pts = shown.filter(c => c.ly != null).map(c => {
+    const a = c.ra * Math.PI / 180, d = c.dec * Math.PI / 180, r = radius(c.ly), x = r * Math.cos(d) * Math.cos(a), y = r * Math.cos(d) * Math.sin(a), z = r * Math.sin(d);
+    const p = proj(x, y, z); return { c, x: p[0], y: p[1], k: p[2], foot: proj(x, y, 0) };
+  }).sort((a, b) => a.k - b.k);
+  for (const p of pts) {
+    const on = p.c === sel || p.c === hover;
+    g.strokeStyle = on ? C.link : "rgba(96,122,184,.32)"; g.lineWidth = 1; g.setLineDash(p.c.lyUncertain ? [3, 4] : []);
+    g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(p.foot[0], p.foot[1]); g.stroke(); g.setLineDash([]);
+  }
+  const s = pts.find(p => p.c === sel);
+  if (s) { // light travelling from the selected star to Earth
+    g.strokeStyle = "rgba(143,211,245,.45)"; g.lineWidth = 1; g.beginPath(); g.moveTo(s.x, s.y); g.lineTo(cx, cy); g.stroke();
+    for (let i = 0; i < 3; i++) { const u = reduce ? (i + 1) / 4 : (now / 4200 + i / 3) % 1; g.fillStyle = C.link; g.beginPath(); g.arc(s.x + (cx - s.x) * u, s.y + (cy - s.y) * u, 2, 0, 7); g.fill(); }
+  }
+  g.fillStyle = "#5fb2ff"; g.beginPath(); g.arc(cx, cy, 5, 0, 7); g.fill(); g.strokeStyle = "rgba(143,211,245,.6)"; g.beginPath(); g.arc(cx, cy, 9, 0, 7); g.stroke();
+  g.textAlign = "left"; g.fillStyle = C.ink; g.fillText("Earth", cx + 14, cy);
+  const pulse = reduce ? 0.3 : (Math.sin(now / 350) + 1) / 2, boxes = [];
+  for (const p of pts) {
+    const col = starRGB(p.c.teff), r = (2 + Math.min(2.6, Math.sqrt(p.c.rstar || 1) * 1.3)) * p.k * Math.sqrt(zoom);
+    const glow = g.createRadialGradient(p.x, p.y, 0, p.x, p.y, r * 4); glow.addColorStop(0, rgba(col, 0.4)); glow.addColorStop(1, rgba(col, 0));
+    g.fillStyle = glow; g.beginPath(); g.arc(p.x, p.y, r * 4, 0, 7); g.fill();
+    glyph(g, p.x, p.y, r, p.c.status, col, pulse);
+  }
+  const first = p => p.c === sel ? 0 : p.c === hover ? 1 : 2;
+  for (const p of pts.filter(p => p.c === sel || p.c === hover || p.c.status === "strong" || p.c.status === "testing").sort((a, b) => first(a) - first(b))) {
+    const t = `TIC ${p.c.tic}  ${lyText(p.c)} ly`, tw = g.measureText(t).width, left = p.x + 16 + tw > w - 6, b = [left ? p.x - 16 - tw : p.x + 16, p.y - 9, tw, 18];
+    if (boxes.some(o => b[0] < o[0] + o[2] + 6 && b[0] + b[2] + 6 > o[0] && b[1] < o[1] + o[3] && b[1] + b[3] > o[1])) continue;
+    boxes.push(b); g.fillStyle = "rgba(11,18,36,.8)"; g.fillRect(b[0] - 4, b[1], tw + 8, 18); g.fillStyle = p.c === sel ? C.ink : C.ink2; g.textAlign = "left"; g.fillText(t, b[0], p.y);
+  }
+}
+function pick(ev) {
+  const r = map.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top; let best = null, bd = 22;
+  for (const p of pts) { const d = Math.hypot(p.x - x, p.y - y); if (d < bd) { bd = d; best = p.c; } } return best;
+}
+let drag = null;
+map.addEventListener("pointerdown", e => { drag = { x: e.clientX, y: e.clientY, yaw, pitch, moved: false }; map.setPointerCapture(e.pointerId); });
+map.addEventListener("pointermove", e => {
+  if (!drag) { hover = pick(e); map.style.cursor = hover ? "pointer" : ""; return; }
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.hypot(dx, dy) > 5) { drag.moved = true; map.classList.add("drag"); }
+  if (drag.moved) { yaw = drag.yaw - dx * 0.006; pitch = Math.max(-1.4, Math.min(1.4, drag.pitch + dy * 0.006)); }
+});
+map.addEventListener("pointerup", e => { if (drag && !drag.moved) { const c = pick(e); if (c) select(c); } drag = null; map.classList.remove("drag"); });
+map.addEventListener("pointercancel", () => { drag = null; map.classList.remove("drag"); });
+map.addEventListener("pointerleave", () => { hover = null; });
+$("spin").onclick = () => { spinning = !spinning; $("spin").textContent = spinning ? "Pause" : "Rotate"; };
+$("spin").textContent = spinning ? "Pause" : "Rotate";
+$("zin").onclick = () => { zoom = Math.min(3, zoom * 1.25); }; $("zout").onclick = () => { zoom = Math.max(0.7, zoom / 1.25); };
+
+/* ---------- transit scene and light curve ---------- */
+const scene = $("scene"), sctx = scene.getContext("2d");
+let heldPhase = null, plot = null;
+function drawScene(now) {
+  const [w, h] = fit(scene, sctx), g = sctx, c = sel; if (!c || !plot) return;
+  const span = plot.span, t = heldPhase != null ? heldPhase : reduce ? 0 : ((now / 9000) % 1 * 2 - 1) * c.durH * 1.1;
+  const k = c.k || 0.02, b = Math.min(c.b || 0, 0.98), R = Math.min(w * 0.4, 330), cx = w / 2, cy = h / 2 + b * R; // camera follows the planet's path across the disc
+  const col = starRGB(c.teff), gr = g.createRadialGradient(cx, cy, 0, cx, cy, R);
+  gr.addColorStop(0, rgba(col, 1)); gr.addColorStop(0.7, rgba(col, 0.86)); gr.addColorStop(1, rgba(col, 0.5));
+  g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, R, 0, 7); g.fill();
+  const x = cx + t / (c.durH / 2) * Math.sqrt(Math.max(0.05, (1 + k) ** 2 - b * b)) * R;
+  g.strokeStyle = "rgba(7,12,26,.28)"; g.setLineDash([2, 6]); g.beginPath(); g.moveTo(0, h / 2); g.lineTo(w, h / 2); g.stroke(); g.setLineDash([]);
+  g.fillStyle = "#070c1a"; g.strokeStyle = "rgba(143,211,245,.9)"; g.lineWidth = 1; g.beginPath(); g.arc(x, h / 2, Math.max(1.5, k * R), 0, 7); g.fill(); g.stroke();
+  const m = plot.model(t); plot.marker.setAttribute("cx", plot.X(Math.max(-span, Math.min(span, t)))); plot.marker.setAttribute("cy", plot.Y(m));
+}
+function ticks(lo, hi, n) { const raw = (hi - lo) / n, p = 10 ** Math.floor(Math.log10(raw)), s = [1, 2, 5, 10].find(v => v * p >= raw) * p, out = []; for (let v = Math.ceil(lo / s) * s; v <= hi + 1e-9; v += s) out.push(Math.abs(v) < 1e-9 ? 0 : v); return out; }
+function drawCurve() {
+  const svg = $("curve"), cv = curves[sel.key]; svg.replaceChildren(); $("tip").hidden = true; plot = null;
+  if (!cv || !cv.h.length) { sv(svg, "text", { x: 300, y: 125, "text-anchor": "middle" }, "No light curve for this candidate yet"); return; }
+  const L = 58, Rr = 592, T = 12, B = 208, span = sel.durH * 3, has = !!cv.mh;
+  const sorted = [...cv.ppm].sort((a, b) => a - b), q = f => sorted[Math.floor(f * (sorted.length - 1))], mlo = has ? Math.min(...cv.mppm) : q(0.01);
+  const pad = (q(0.99) - Math.min(q(0.01), mlo)) * 0.14, lo = Math.min(q(0), mlo) - pad, hi = q(1) + pad;
+  const X = v => L + (v + span) / (2 * span) * (Rr - L), Y = v => T + (hi - v) / (hi - lo) * (B - T);
+  for (const v of ticks(lo, hi, 4)) { sv(svg, "line", { x1: L, x2: Rr, y1: Y(v), y2: Y(v), stroke: C.line, "stroke-width": 1 }); sv(svg, "text", { x: L - 8, y: Y(v) + 4, "text-anchor": "end" }, fmt(v)); }
+  for (const v of ticks(-span, span, 6)) sv(svg, "text", { x: X(v), y: B + 18, "text-anchor": "middle" }, (v > 0 ? "+" : "") + +v.toFixed(2));
+  sv(svg, "text", { x: (L + Rr) / 2, y: B + 36, "text-anchor": "middle" }, "Hours from mid-transit");
+  sv(svg, "text", { x: 12, y: (T + B) / 2, "text-anchor": "middle", transform: `rotate(-90 12 ${(T + B) / 2})` }, "Brightness change (ppm)");
+  cv.h.forEach((h, i) => sv(svg, "line", { x1: X(h), x2: X(h), y1: Y(cv.ppm[i] - cv.err[i]), y2: Y(cv.ppm[i] + cv.err[i]), stroke: C.curve, "stroke-opacity": 0.4, "stroke-width": 1 }));
+  cv.h.forEach((h, i) => sv(svg, "circle", { cx: X(h), cy: Y(cv.ppm[i]), r: 2.8, fill: C.curve }));
+  if (has) sv(svg, "path", { d: cv.mh.map((h, i) => (i ? "L" : "M") + X(h).toFixed(1) + " " + Y(cv.mppm[i]).toFixed(1)).join(""), fill: "none", stroke: C.model, "stroke-width": 2.5, "stroke-linejoin": "round" });
+  const model = t => { if (!has) return 0; const i = Math.round((t + span) / (2 * span) * (cv.mh.length - 1)); return cv.mppm[Math.max(0, Math.min(cv.mppm.length - 1, i))]; };
+  const cross = sv(svg, "line", { y1: T, y2: B, stroke: C.ink2, "stroke-width": 1, visibility: "hidden" });
+  const marker = sv(svg, "circle", { r: 5.5, fill: C.ink, stroke: C.model, "stroke-width": 2 });
+  const hit = sv(svg, "rect", { x: L, y: T, width: Rr - L, height: B - T, fill: "transparent" });
+  hit.addEventListener("pointermove", e => {
+    const r = svg.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * 600, t = (x - L) / (Rr - L) * 2 * span - span;
+    let i = 0; cv.h.forEach((h, j) => { if (Math.abs(h - t) < Math.abs(cv.h[i] - t)) i = j; });
+    heldPhase = cv.h[i]; cross.setAttribute("x1", X(cv.h[i])); cross.setAttribute("x2", X(cv.h[i])); cross.setAttribute("visibility", "visible");
+    const tip = $("tip"); tip.replaceChildren(el("b", `${fmt(cv.ppm[i])} ± ${fmt(cv.err[i])} ppm`), document.createTextNode(has ? `  model ${fmt(model(cv.h[i]))}` : ""), el("br"), el("span", `${cv.h[i] > 0 ? "+" : ""}${cv.h[i].toFixed(2)} h`, { class: "dim" }));
+    place(tip, svg, X(cv.h[i]) / 600, T / 250);
+  });
+  hit.addEventListener("pointerleave", () => { heldPhase = null; cross.setAttribute("visibility", "hidden"); $("tip").hidden = true; });
+  plot = { X, Y, span, model, marker };
+}
+function place(tip, svg, fx, fy) {
+  tip.hidden = false; const host = tip.parentElement, w = svg.clientWidth || svg.getBoundingClientRect().width, x = fx * w;
+  tip.style.left = Math.max(0, Math.min(host.clientWidth - tip.offsetWidth, x > w / 2 ? x - tip.offsetWidth - 12 : x + 12)) + "px";
+  tip.style.top = svg.getBoundingClientRect().top - host.getBoundingClientRect().top + fy * svg.getBoundingClientRect().height + 4 + "px";
+}
+function drawEach() {
+  const svg = $("each"), tr = sel.transits; svg.replaceChildren(); $("tip2").hidden = true;
+  if (!tr.length) { sv(svg, "text", { x: 300, y: 60, "text-anchor": "middle" }, "No single transit is measurable on its own"); return; }
+  const wsum = tr.reduce((a, t) => a + 1 / t[2] ** 2, 0), mean = tr.reduce((a, t) => a + t[1] / t[2] ** 2, 0) / wsum;
+  const L = 58, R = 592, T = 10, B = 96, hi = Math.max(...tr.map(t => t[1] + t[2])) * 1.1, lo = Math.min(0, ...tr.map(t => t[1] - t[2]));
+  const X = i => tr.length === 1 ? (L + R) / 2 : L + 18 + i / (tr.length - 1) * (R - L - 36), Y = v => T + (hi - v) / (hi - lo) * (B - T);
+  const day = t => new Date((t + 2457000 - 2440587.5) * 864e5).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+  for (const v of ticks(lo, hi, 3)) { sv(svg, "line", { x1: L, x2: R, y1: Y(v), y2: Y(v), stroke: C.line }); sv(svg, "text", { x: L - 8, y: Y(v) + 4, "text-anchor": "end" }, fmt(v)); }
+  sv(svg, "line", { x1: L, x2: R, y1: Y(mean), y2: Y(mean), stroke: C.model, "stroke-width": 2 });
+  tr.forEach((t, i) => {
+    sv(svg, "line", { x1: X(i), x2: X(i), y1: Y(t[1] - t[2]), y2: Y(t[1] + t[2]), stroke: C.curve, "stroke-width": 1.5 });
+    sv(svg, "circle", { cx: X(i), cy: Y(t[1]), r: 4, fill: C.curve });
+    const w = Math.max(24, (R - L) / tr.length), h = sv(svg, "rect", { x: X(i) - w / 2, y: T, width: w, height: B - T, fill: "transparent" });
+    h.addEventListener("pointerenter", () => { const tip = $("tip2"); tip.replaceChildren(el("b", `${fmt(t[1])} ± ${fmt(t[2])} ppm`), el("br"), el("span", day(t[0]), { class: "dim" })); place(tip, svg, X(i) / 600, 0.08); });
+    h.addEventListener("pointerleave", () => { $("tip2").hidden = true; });
+  });
+  sv(svg, "text", { x: L, y: B + 22 }, day(tr[0][0])); if (tr.length > 1) sv(svg, "text", { x: R, y: B + 22, "text-anchor": "end" }, day(tr[tr.length - 1][0]));
+  sv(svg, "text", { x: (L + R) / 2, y: B + 22, "text-anchor": "middle" }, `${tr.length}${tr.length === 60 ? "+" : ""} transits, depth in ppm, line = average`);
+}
+function select(c) {
+  sel = c; heldPhase = null; if (location.hash !== "#TIC" + c.tic) history.replaceState(null, "", "#TIC" + c.tic);
+  $("name").textContent = `TIC ${c.tic}`;
+  $("hosts").textContent = (c.names.length ? `Catalogued at this star: ${c.names.join(", ")}. ` : "") + STATUS[c.status] + ".";
+  $("ly").textContent = c.ly == null ? "Not measured" : lyText(c); $("lyu").textContent = c.ly == null ? "" : "light-years from Earth";
+  const y = c.ly == null ? null : Math.round(new Date().getFullYear() - c.ly), r = y == null ? 0 : c.ly > 1500 ? 100 : 10, yr = y == null ? 0 : Math.round(y / r) * r;
+  $("light").textContent = y == null ? "The star catalogue has no distance for this star." :
+    `The light TESS recorded left this star around ${yr > 0 ? (yr < 1000 ? "AD " + yr : yr) : fmt(1 - yr) + " BC"}.` + (c.lyUncertain ? " This distance is a rough estimate: the parallax is too weak to measure it well." : "");
+  const notes = []; if (c.deep) notes.push("Deep check: " + c.deep.charAt(0) + c.deep.slice(1).replace(/^[A-Z ]+/, m => m.toLowerCase()) + ".");
+  if (c.imaging) notes.push("The false-alarm chance includes a high-resolution image of the star.");
+  if (c.rp == null) notes.push("The star catalogue has no size or temperature for this star, so the candidate's size cannot be worked out.");
+  if (c.transits.length && c.transits.length <= 3) notes.push(`Only ${c.transits.length} transits have been seen, so the period could still be wrong.`);
+  $("note").textContent = notes.join(" "); $("note").hidden = !notes.length;
+  $("scenecap").textContent = c.k ? `Planet and star drawn to scale. The candidate is ${(c.k * 100).toFixed(1)}% as wide as its star.` : "";
+  const f = $("facts"); f.replaceChildren();
+  for (const [k, v] of [["Orbit", c.period == null ? "Unknown" : `${fmt(c.period, c.period < 100 ? 2 : 1)} days`], ["Size", c.rp == null ? "Unknown" : `${fmt(c.rp, 1)} × Earth`], ["Temperature", c.teq == null ? "Unknown" : `${fmt(c.teq - 273.15)} °C`],
+    ["False-alarm chance", c.fpp == null ? "Not tested" : pct(c.fpp)], ["Signal to noise", fmt(c.snr, 1)], ["Star", c.teff == null ? "Unknown" : `${fmt(c.teff)} K`]]) { const d = el("div"); d.append(el("dt", k), el("dd", v)); f.append(d); }
+  drawCurve(); drawEach(); rows();
+}
+
+/* ---------- list ---------- */
+const COLS = [["Star", "tic", c => `TIC ${c.tic}`], ["Distance (ly)", "ly", lyText], ["Orbit (days)", "period", c => fmt(c.period, 2)], ["Size (× Earth)", "rp", c => fmt(c.rp, 1)],
+  ["Dip (ppm)", "depth", c => fmt(c.depth)], ["Signal to noise", "snr", c => fmt(c.snr, 1)], ["False-alarm chance", "fpp", c => pct(c.fpp)], ["Status", "status", c => STATUS[c.status]]];
+const order = Object.keys(STATUS);
+function rows() {
+  shown = visible(); const v = c => sortKey === "status" ? order.indexOf(c.status) : c[sortKey];
+  const list = [...shown].sort((a, b) => v(a) == null ? 1 : v(b) == null ? -1 : (v(a) - v(b)) * sortDir);
+  $("count").textContent = `${list.length} of ${data.candidates.length} candidates`;
+  [...$("head").children].forEach((th, i) => COLS[i][1] === sortKey ? th.setAttribute("aria-sort", sortDir > 0 ? "ascending" : "descending") : th.removeAttribute("aria-sort"));
+  $("rows").replaceChildren(...list.map(c => {
+    const tr = el("tr"); if (c === sel) tr.setAttribute("aria-current", "true");
+    COLS.forEach(([, k, f]) => { const td = el("td"); if (k === "tic") td.append(el("button", f(c), { type: "button" })); else { if (k === "status") td.append(glyphCanvas(c.status)); td.append(f(c)); } tr.append(td); });
+    tr.onclick = () => { select(c); if (innerWidth < 981) $("name").scrollIntoView({ behavior: reduce ? "auto" : "smooth" }); };
+    return tr;
+  }));
+  drawPlots();
+}
+COLS.forEach(([label, key]) => { const th = el("th", null, { scope: "col" }), b = el("button", label, { type: "button" }); b.onclick = () => { if (sortKey === key) sortDir = -sortDir; else { sortKey = key; sortDir = key === "snr" ? -1 : 1; } rows(); }; th.append(b); $("head").append(th); });
+$("fstatus").append(el("option", "All candidates", { value: "" }), ...order.map(s => el("option", STATUS[s], { value: s })));
+$("fstatus").onchange = rows; $("fsearch").oninput = rows;
+order.forEach(s => { const x = el("span"); x.append(glyphCanvas(s), STATUS[s]); $("legend").append(x); });
+
+/* ---------- period-radius diagram, sky map, deep links, CSV ---------- */
+const SC = { strong: "#7ee08a", testing: "#f0c27a", tested: "#8fd3f5", waiting: "#9aa8c8", nodata: "#c59cf5", rejected: "#e8837c", failed: "#ff9f6b" };
+order.forEach(s => { const x = el("span"); x.append(el("i", null, { style: "background:" + SC[s] }), STATUS[s]); $("swatches").append(x); });
+const PR = $("pr"), SKY = $("sky");
+let known = [], prPts = [], skyPts = [], over = null;
+function dotAt(g, x, y, c) {
+  g.fillStyle = SC[c.status]; g.strokeStyle = "#0b1224"; g.lineWidth = 1; g.beginPath(); g.arc(x, y, c === sel ? 6 : 4.5, 0, 7); g.fill(); g.stroke();
+  if (c === sel || c === over) { g.strokeStyle = c === sel ? C.ink : C.link; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 9, 0, 7); g.stroke(); }
+}
+function drawPR() {
+  const [w, h] = fit(PR, PR.getContext("2d")), g = PR.getContext("2d"), L = 46, Rr = w - 12, T = 10, B = h - 34, x0 = Math.log10(0.3), x1 = Math.log10(1000), y0 = Math.log10(0.4), y1 = Math.log10(30);
+  const cl = (v, a, b) => Math.max(a, Math.min(b, v)), X = p => L + (cl(Math.log10(p), x0, x1) - x0) / (x1 - x0) * (Rr - L), Y = r => B - (cl(Math.log10(r), y0, y1) - y0) / (y1 - y0) * (B - T);
+  g.font = `12px ${css("--body")}`; g.fillStyle = C.dim; g.strokeStyle = C.line; g.lineWidth = 1; g.textAlign = "center"; g.textBaseline = "alphabetic";
+  for (const p of [0.3, 1, 3, 10, 30, 100, 300, 1000]) { g.beginPath(); g.moveTo(X(p), T); g.lineTo(X(p), B); g.stroke(); g.fillText(p, X(p), B + 16); }
+  g.textAlign = "right"; for (const r of [0.5, 1, 2, 4, 10, 20]) { g.beginPath(); g.moveTo(L, Y(r)); g.lineTo(Rr, Y(r)); g.stroke(); g.fillText(r, L - 6, Y(r) + 4); }
+  g.textAlign = "center"; g.fillText("Orbital period (days)", (L + Rr) / 2, h - 4);
+  g.save(); g.translate(11, (T + B) / 2); g.rotate(-Math.PI / 2); g.fillText("Radius (× Earth)", 0, 0); g.restore();
+  g.fillStyle = "rgba(240,194,122,.10)"; g.strokeStyle = "rgba(240,194,122,.6)"; g.setLineDash([4, 4]); g.fillRect(L, Y(10), X(4) - L, Y(2.5) - Y(10)); g.strokeRect(L, Y(10), X(4) - L, Y(2.5) - Y(10)); g.setLineDash([]);
+  g.fillStyle = C.warn || "#f0c27a"; g.textAlign = "left"; g.fillText("Hot-Neptune desert", L + 6, Y(10) + 15);
+  g.fillStyle = "rgba(150,165,200,.3)"; for (const k of known) g.fillRect(X(k[0]) - 1, Y(k[1]) - 1, 2, 2);
+  prPts = shown.filter(c => c.period != null && c.rp != null).map(c => ({ c, x: X(c.period), y: Y(c.rp) }));
+  for (const p of prPts) dotAt(g, p.x, p.y, p.c);
+}
+function mollweide(ra, dec) {
+  const lam = (ra - 180) * Math.PI / 180, phi = dec * Math.PI / 180; let th = phi;
+  if (Math.abs(phi) < 1.5707) for (let i = 0; i < 12; i++) th -= (2 * th + Math.sin(2 * th) - Math.PI * Math.sin(phi)) / (2 + 2 * Math.cos(2 * th));
+  return [-2 * Math.SQRT2 / Math.PI * lam * Math.cos(th), Math.SQRT2 * Math.sin(th)];
+}
+function drawSky() {
+  const [w, h] = fit(SKY, SKY.getContext("2d")), g = SKY.getContext("2d"), s = Math.min((w / 2 - 6) / (2 * Math.SQRT2), (h / 2 - 6) / Math.SQRT2), P = (ra, dec) => { const m = mollweide(ra, dec); return [w / 2 + m[0] * s, h / 2 - m[1] * s]; };
+  const line = pts => { g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.stroke(); };
+  g.strokeStyle = C.line; g.lineWidth = 1; g.font = `11px ${css("--body")}`; g.fillStyle = C.dim; g.textAlign = "center"; g.textBaseline = "middle";
+  for (let ra = 0; ra <= 360; ra += 60) line(Array.from({ length: 61 }, (_, i) => P(ra, -90 + i * 3)));
+  for (let d = -60; d <= 60; d += 30) line(Array.from({ length: 73 }, (_, i) => P(i * 5, d)));
+  for (const hr of [4, 8, 12, 16, 20]) { const p = P(hr * 15, 0); g.fillText(hr + "h", p[0], p[1] + 9); }
+  skyPts = shown.filter(c => c.ra != null && c.dec != null).map(c => { const p = P(c.ra, c.dec); return { c, x: p[0], y: p[1] }; });
+  for (const p of skyPts) dotAt(g, p.x, p.y, p.c);
+}
+function drawPlots() { if (data) { drawPR(); drawSky(); } }
+function attach(cv, pts, tip, extra) {
+  const near = e => { const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; let b = null, bd = 14; for (const p of pts()) { const d = Math.hypot(p.x - x, p.y - y); if (d < bd) { bd = d; b = p; } } return b && { c: b.c, x, y }; };
+  cv.addEventListener("pointermove", e => {
+    const n = near(e), was = over; over = n && n.c; cv.style.cursor = n ? "pointer" : "";
+    if (!n) { tip.hidden = true; } else { tip.replaceChildren(el("b", `TIC ${n.c.tic}`), document.createTextNode(n.c.names.length ? `  ${n.c.names[0]}` : ""), el("br"), el("span", STATUS[n.c.status] + extra(n.c), { class: "dim" }));
+      tip.hidden = false; tip.style.left = Math.max(0, Math.min(cv.clientWidth - tip.offsetWidth, n.x + 12)) + "px"; tip.style.top = n.y + 12 + "px"; }
+    if (was !== over) drawPlots();
+  });
+  cv.addEventListener("pointerleave", () => { over = null; tip.hidden = true; drawPlots(); });
+  cv.addEventListener("click", e => { const n = near(e); if (n) select(n.c); });
+}
+attach(PR, () => prPts, $("tip3"), c => `, ${fmt(c.period, 2)} d, ${fmt(c.rp, 1)} × Earth`);
+attach(SKY, () => skyPts, $("tip4"), c => `, RA ${c.ra.toFixed(1)}°, Dec ${c.dec.toFixed(1)}°`);
+addEventListener("resize", drawPlots);
+fetch("known_planets.json").then(r => r.json()).then(k => { known = k; drawPlots(); }).catch(() => {});
+function fromHash() {
+  const h = decodeURIComponent(location.hash.slice(1)), m = /^(?:TIC)?[-_ ]?(\d+)$/i.exec(h);
+  return data && h ? data.candidates.find(c => c.key === h || (m && String(c.tic) === m[1])) : null;
+}
+const CSVC = ["key", "tic", "names", "status", "deep", "hunt", "ra", "dec", "ly", "tmag", "teff", "rstar", "period", "durH", "depth", "snr", "rp", "rpErr", "teq", "k", "b", "fpp", "fppStd", "nfpp"];
+$("csv").onclick = () => {
+  const q = v => { v = Array.isArray(v) ? v.join("; ") : v == null ? "" : String(v); return /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; };
+  const text = [CSVC.join(","), ...shown.map(c => CSVC.map(k => q(c[k])).join(","))].join("\n") + "\n";
+  const a = el("a", null, { href: URL.createObjectURL(new Blob([text], { type: "text/csv" })), download: "tess_planet_candidates.csv" }); a.click(); URL.revokeObjectURL(a.href);
+};
+
+/* ---------- data ---------- */
+const STAGE = { A_download: "downloading Hunt A", A_search: "searching Hunt A", A_vet: "testing Hunt A survivors", A_summary: "summarising Hunt A", B_prepare: "preparing Hunt B", B_search: "searching nearby red dwarfs (Hunt B)",
+  B_vet: "testing Hunt B survivors", B_summary: "summarising Hunt B", C_search: "searching for single transits (Hunt C)", C_vet: "testing Hunt C survivors", C_summary: "summarising Hunt C", final: "writing the final summary", finished: "finished" };
+function status() {
+  if (!data) return; const c = data.candidates, done = c.filter(x => x.fpp != null).length, cur = c.find(x => x.key === data.current), line = $("runline"), min = Math.round((Date.now() / 1000 - data.generated) / 60);
+  line.replaceChildren(el("b", data.stage === "finished" ? "Run finished" : data.paused ? "Paused to save battery" : data.running ? "Running" : "Stopped"), data.stage === "finished" ? "" : `, ${STAGE[data.stage] || data.stage}` + (cur && !data.paused ? `, now TIC ${cur.tic}` : ""));
+  $("fresh").textContent = `Data from ${new Date(data.generated * 1000).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}, ` + (min < 1 ? "under a minute ago" : min < 120 ? `${min} min ago` : `${Math.round(min / 60)} hours ago`);
+  const stars = data.searched.A + data.searched.B; $("funnel").replaceChildren(...[[stars, "stars searched"], [data.signals, "signals checked"], [c.length, "passed the automatic checks"], [done, "tested for false alarms"], [c.filter(x => x.status === "strong").length, "strong"]]
+    .map(([n, t]) => { const li = el("li"); li.append(el("b", fmt(n)), t); return li; }));
+  const top = c.filter(x => x.status === "strong").sort((a, b) => b.snr - a.snr)[0], li = el("li", top ? "strongest: " : "no strong candidate yet");
+  if (top) { const b = el("button", `TIC ${top.tic}`, { type: "button" }); b.onclick = () => select(top); li.append(b); } $("funnel").append(li);
+}
+async function load() {
+  try {
+    const [d, k] = await Promise.all(["data.json", "curves.json"].map(f => fetch(f, { cache: "no-store" }).then(r => { if (!r.ok) throw new Error(f + " " + r.status); return r.json(); })));
+    const changed = !data || d.generated !== data.generated; if (!changed) { status(); return; }
+    const keep = sel && sel.key, before = sel && JSON.stringify(sel); data = d; curves = Object.fromEntries(k.map(x => [x.key, x])); status(); shown = visible();
+    const next = d.candidates.find(c => c.key === keep) || fromHash() || [...d.candidates].sort((a, b) => (b.status === "strong") - (a.status === "strong") || b.snr - a.snr)[0];
+    if (next && JSON.stringify(next) !== before) select(next); else { sel = next; rows(); }
+  } catch (e) { if (!data) $("runline").textContent = "The run data did not load. Reload the page to try again."; }
+}
+window.addEventListener("hashchange", () => { const c = fromHash(); if (c && c !== sel) select(c); });
+let last = 0;
+function frame(now) {
+  if (data) { if (spinning && !drag && !hover) yaw += Math.min(50, now - last) * 0.00006; drawMap(now); drawScene(now); } last = now; requestAnimationFrame(frame);
+}
+load(); setInterval(load, 60000); requestAnimationFrame(frame);
+})();
+</script>

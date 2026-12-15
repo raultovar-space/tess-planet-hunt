@@ -33,7 +33,8 @@ N_A, N_B = 4953, 2000
 STAGES = ["A_download", "A_search", "A_vet", "A_summary", "B_prepare", "B_search", "B_vet", "B_summary",
           "C_search", "C_vet", "C_summary", "final"]
 problems = []
-alerted = set()
+# survivors alerted by an earlier run: redrawing all their sheets after a restart would block the battery guard for an hour
+alerted = {os.path.basename(p)[6:-4] for p in glob.glob(os.path.join(RES, "ALERT_*.txt"))}
 _lock = threading.Lock()
 WORKERS_FILE = os.path.join(STATE, "workers.txt")
 CPU_SAMPLES = []  # (time, total CPU %) sampled every 2 min

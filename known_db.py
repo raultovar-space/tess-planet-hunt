@@ -45,6 +45,8 @@ def _path(name):
 
 def _fresh(name):
     p = _path(name)
+    if name == "tess_ebs_prsa2022" and os.path.exists(p):  # fixed published catalog: the cached copy never goes stale
+        return True
     return os.path.exists(p) and time.time() - os.path.getmtime(p) < MAX_AGE_S
 
 

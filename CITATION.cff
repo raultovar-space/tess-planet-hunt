@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+message: "If you use this software or its candidate list, please cite it as below."
+title: "TESS Planet Hunt: an open pipeline and atlas of TESS transiting-planet candidates"
+type: software
+authors:
+  - alias: raultovar-space
+repository-code: "https://github.com/raultovar-space/tess-planet-hunt"
+url: "https://raultovar-space.github.io/tess-planet-hunt/"
+license: MIT
+keywords: [exoplanets, TESS, transit search, citizen science]

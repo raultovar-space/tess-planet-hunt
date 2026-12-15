@@ -1,0 +1,62 @@
+# Distributed hunt on free GitHub-hosted runners: each matrix job searches one shard of the target list.
+# Run from the Actions tab ("Run workflow"), or: gh workflow run hunt.yml -f hunt=B -f nshards=20
+name: hunt
+on:
+  workflow_dispatch:
+    inputs:
+      hunt:
+        description: "A (TOI hosts, SPOC 2-min) or B (nearby M dwarfs, FFI)"
+        default: "B"
+      nshards:
+        description: "number of shards (one runner each)"
+        default: "20"
+      tri:
+        description: "run TRICERATOPS on survivors (slow)"
+        default: "true"
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      shards: ${{ steps.s.outputs.shards }}
+    steps:
+      - id: s
+        run: echo "shards=$(python3 -c "import json;print(json.dumps(list(range(${{ inputs.nshards }}))))")" >> "$GITHUB_OUTPUT"
+  shard:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: search + vet shard ${{ matrix.shard }}
+        # stop 20 min before the job limit so the checkpoints still get uploaded
+        run: timeout 320m python -W ignore hunt_shard.py ${{ inputs.hunt }} --shard ${{ matrix.shard }} --nshards ${{ inputs.nshards }} --workers 4 ${{ inputs.tri == 'true' && ' ' || '--no-tri' }} || echo "stopped early (resumable)"
+      - name: survivors
+        if: always()
+        run: |
+          python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import glob, json
+          print("| key | P [d] | SNR | passed all |\n|---|---|---|---|")
+          for p in sorted(glob.glob("state/vet/*.json")):
+              r = json.load(open(p))
+              if r.get("passed_all"):
+                  print(f"| {r.get('key')} | {(r.get('period') or 0):.4f} | {r.get('snr_box') or r.get('snr')} | yes |")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hunt-${{ inputs.hunt }}-shard-${{ matrix.shard }}
+          path: |
+            state/${{ inputs.hunt }}/
+            state/vet/
+            state/tri/
+          if-no-files-found: ignore

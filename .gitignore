@@ -1,9 +1,23 @@
+# environments / caches
 .venv/
 __pycache__/
+*.pyc
 cache/
-state/
-results/
 logs/
+results/
 *.log
+logs_*.txt
+# big per-star intermediate data; only target/product lists are versioned
+state/*
+!state/targets_A.json
+!state/targets_B.json
+!state/products_B.json
+# root-level scratch output and private drafts
+/*_gaia_background.csv
+/dbg*.py
+/bench.py
 candidates.json
 paper_*/
+.DS_Store
+# private press/awards drafts (contain location; fill placeholders before sharing)
+docs/

@@ -1,6 +1,51 @@
-# TESS Planet Hunt
+# TESS Planet Hunt · Planet Candidate Atlas
 
-An unattended, resumable pipeline that searches NASA TESS light curves for new transiting exoplanets, vets every signal, and computes statistical false-positive probabilities for the survivors.
+[![tests](https://github.com/raultovar-space/tess-planet-hunt/actions/workflows/ci.yml/badge.svg)](https://github.com/raultovar-space/tess-planet-hunt/actions/workflows/ci.yml)
+[![atlas](https://img.shields.io/badge/live-Planet%20Candidate%20Atlas-6c5ce7)](https://raultovar-space.github.io/tess-planet-hunt/)
+
+An open, resumable pipeline that searches NASA **TESS** light curves for new transiting exoplanets, vets every
+signal, and computes statistical false-positive probabilities for the survivors. One independent researcher, a
+laptop, and AI coding assistance (Claude Code); now open so **anyone can donate compute**.
+
+**Live atlas:** <https://raultovar-space.github.io/tess-planet-hunt/>: every candidate, its folded light curve,
+vetting status, a period–radius diagram against all known planets, and a sky map. Deep links like
+`#TIC300381700` open one candidate.
+
+> Everything here is a **planet candidate**, not a confirmed planet. Candidates need professional follow-up
+> (ground photometry, imaging, spectroscopy) before anyone may call them planets.
+
+## Status (Dec 2026)
+
+| Hunt | Targets | Searched | Notes |
+|---|---|---|---|
+| A: additional planets around known TESS hosts (SPOC 2-min) | 4,953 | 4,377 | 3,100 signals → 67 tracked candidates after 10-step vetting |
+| B: nearby M dwarfs that host no known TOI (FFI) | 2,000 | in progress on GitHub Actions | small planets around small stars |
+| C: single/duo transits (long periods) | – | not started | |
+
+Highlight: a 3.145 d, ~4.6 R⊕ signal **interior to the giant-planet candidate TOI-7387.01** (TIC 300381700), in the
+hot-Neptune desert: FPP 0.013, on target, independently recovered. A research note is in preparation.
+The pipeline also rejects its own signals: e.g. the KELT-11 and TOI-2170 signals were traced to systematics.
+
+## Contribute compute
+
+Every hunt is split into shards that never overlap. Pick a shard nobody has claimed (open an issue saying
+"claiming B shard 7/40") and run:
+
+```bash
+git clone https://github.com/raultovar-space/tess-planet-hunt && cd tess-planet-hunt
+python -m venv .venv && .venv/bin/pip install -r requirements.txt
+.venv/bin/python hunt_shard.py B --shard 7 --nshards 40          # add --no-tri on slow machines
+```
+
+It downloads the light curves from MAST, searches, vets, and runs TRICERATOPS on survivors. It is resumable:
+stop it any time and run the same command again. When done, zip `state/B state/vet state/tri` and attach it to
+your issue. Maintainers can also run the whole hunt on GitHub-hosted runners:
+
+```bash
+gh workflow run hunt.yml -f hunt=B -f nshards=20
+gh run download <run-id> -D shards && rsync -a --ignore-existing shards/*/ state/   # merge
+python export_live.py                                                                # refresh the atlas
+```
 
 ## Pipeline
 
@@ -10,28 +55,30 @@ An unattended, resumable pipeline that searches NASA TESS light curves for new t
 | Targets | `targets.py`, `stellar.py` | Builds hunt target lists and fetches TIC v8.2 stellar parameters in bulk. |
 | Light curves | `lcio.py`, `download.py` | SPOC 2-min PDCSAP from MAST; for FFI targets the first available of TESS-SPOC, TGLC, QLP, else tesscut aperture photometry. Cached as compact `.npz`. |
 | Periodic search | `search.py`, `run_search.py` | Masks known transits, wotan biweight detrending, BLS pre-screen, iterative Transit Least Squares. Parallel and checkpointed per star. |
+| Sharded runs | `hunt_shard.py`, `.github/workflows/hunt.yml` | Download → search → vet → TRICERATOPS for one slice of a hunt, on any machine or on GitHub Actions. |
 | Single / duo transits | `hunt_c.py` | Box matched filter for long-period planets seen once per TESS year; lists the periods still allowed by the data. |
 | Vetting | `vet.py`, `vet_all.py` | Ten-step chain: known-object match, SNR, systematics, odd/even and secondary eclipse, stellar density, radius, centroid, Gaia neighbours, starspots, per-transit consistency. |
 | Statistical validation | `tri*.py` | TRICERATOPS FPP/NFPP (10 runs, mean ± std), optionally with speckle contrast curves. |
-| Deep vetting | `deepvet.py` | TCE cross-match, literature (SIMBAD, arXiv, ADS), centroids, Gaia, other pipelines, CTOI export. |
-| Reporting | `report.py`, `summary.py`, `export_cand.py` | Ranked candidate table, vetting sheets (PNG + JSON), novelty checks, CTOI submission files. |
-| Orchestration | `orchestrator.py` | Runs every stage overnight with resume-on-restart, a watchdog (health, disk), and a morning report. |
+| Deep vetting | `deepvet.py`, `deepcheck*.py` | TCE cross-match, literature (SIMBAD, arXiv, ADS), centroids, Gaia, other pipelines, per-sector and injection checks, CTOI export. |
+| Atlas | `export_live.py`, `export_known.py`, `live/` | Static web atlas (no build step, no external libraries), published by `.github/workflows/pages.yml`. |
+| Orchestration | `orchestrator.py` | Runs every stage overnight with resume-on-restart, a watchdog (health, disk, battery), and a morning report. |
 
-## Run
+Tests: `python test_dedupe.py` and `python tests/test_injection.py` (a synthetic planet must be recovered); both run
+in CI on every push.
+
+## Run everything locally
 
 ```bash
 python -m venv .venv && .venv/bin/pip install -r requirements.txt
 nohup .venv/bin/python orchestrator.py > logs/orchestrator.out 2>&1 &
 ```
 
-Or run stages yourself, e.g. `python run_search.py A --limit 50`, then `python vet_all.py`.
-Set `ADS_API_TOKEN` to enable ADS full-text novelty checks. Deep vetting reads its candidate list from `candidates.json` (not tracked).
+Set `ADS_API_TOKEN` to enable ADS full-text novelty checks. Caches and per-star checkpoints stay local
+(`cache/`, `state/`, `results/` are git-ignored); only the target lists are versioned.
 
-Data, caches, checkpoints and results stay local (`cache/`, `state/`, `results/` are git-ignored). Candidate results are not published here.
+## Cite
 
-## Built with
-
-Python, NumPy/SciPy, Astropy, astroquery, lightkurve, Transit Least Squares, wotan, batman, celerite2, TRICERATOPS. Developed with Claude Code.
+See `CITATION.cff`. Data: NASA TESS mission via MAST; NASA Exoplanet Archive; ExoFOP-TESS.
 
 ## License
 

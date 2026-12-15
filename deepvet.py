@@ -18,14 +18,22 @@ from common import RESULTS, get_logger
 log = get_logger("deepvet")
 DV = os.path.join(RESULTS, "deepvet")
 # signal under test: P [d], T0 [BTJD], duration [h], depth [ppm] (from state/vet/<key>.json)
-# candidates.json (not in git): {"<TIC>": {"key": "A_<TIC>_0", "name": "...", "eph_override": {"P": .., "t0": ..}}}
-_CFG = os.path.join(os.path.dirname(__file__), "candidates.json")
-CANDS = {int(k): v for k, v in json.load(open(_CFG)).items()} if os.path.exists(_CFG) else {}
+CANDS = {
+    55092869: dict(key="A_55092869_0", name="KELT-11 / TOI-664"),
+    306990399: dict(key="A_306990399_0", name="TOI-5034"),
+    154741689: dict(key="A_154741689_1", name="TOI-2170"),
+    269728501: dict(key="A_269728501_0", name="TOI-4566"),
+    300381700: dict(key="A_300381700_0", name="TOI-7387"),
+}
 for _t, _c in CANDS.items():
     _r = json.load(open(os.path.join(os.path.dirname(__file__), "state", "vet", f"{_c['key']}.json")))
     _c.update(P=_r["period"], t0=_r["t0_btjd"], dur_h=_r["duration_h"], depth_ppm=_r["depth_ppm"], star=_r["star"], rep=_r)
-    if "eph_override" in _c:
-        _c.update(_c.pop("eph_override"), eph_source="override from candidates.json")
+# full-baseline ephemerides (QLP 2018-2025 + SPOC 2-min), see ephemeris_fullbaseline.json: the 2-min-only period
+# drifts by ~2.7 h when propagated back to 2018
+EPH_OVERRIDE = {300381700: dict(P=3.1452521, t0=3668.9573839)}
+for _t, _o in EPH_OVERRIDE.items():
+    CANDS[_t].update(_o, eph_source="full-baseline QLP+SPOC BLS")
+
 
 def out_dir(tic):
     d = os.path.join(DV, str(tic))
@@ -135,7 +143,8 @@ def gaia_dr3_id(tic):
 
 
 # ------------------------------------------------------------------ 1. literature / catalogues
-PERIOD_STR = {55092869: ["36.6"], 306990399: ["13.37", "13.38"], 154741689: ["53.28", "53.3"], 269728501: ["50.3"]}
+PERIOD_STR = {55092869: ["36.6"], 306990399: ["13.37", "13.38"], 154741689: ["53.28", "53.3"], 269728501: ["50.3"],
+              300381700: ["3.145", "3.14"]}
 
 
 def step_literature(tic):
