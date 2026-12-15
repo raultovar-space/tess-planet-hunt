@@ -20,6 +20,7 @@ import numpy as np
 from common import STATE_DIR, get_logger
 
 COINCIDENT_D, COINCIDENT_MIN = 0.25, 3  # chance rate is ~0.1 other star per event; 3+ stars at once = systematic
+MAX_EVENTS_PER_STAR = 3  # a long-period planet shows 1-2 events in TESS; many "singles" = variability
 VET_DIR = os.path.join(STATE_DIR, "vet")
 
 
@@ -121,6 +122,13 @@ def _vet_single_inner(args):
         if np.isfinite(e["t0"]) and (not np.isfinite(e["period"]) or e["period"] <= 0):
             if abs(e["t0"] - ev["tc"]) < 1:
                 status, why = "KNOWN", f"single-transit entry {e['name']}"
+        elif np.isfinite(e["t0"]) and np.isfinite(e["period"]) and e["period"] > 0:
+            # a known planet's transit that drifted past the search mask
+            off = abs(ev["tc"] - (e["t0"] + np.round((ev["tc"] - e["t0"]) / e["period"]) * e["period"]))
+            d = e.get("dur_h")
+            dur = d / 24 if d is not None and np.isfinite(d) and d > 0 else 4 / 24
+            if off < dur + 0.1:
+                status, why = "KNOWN", f"{off:.2f} d from a predicted transit of {e['name']}"
         for P in periods[:200]:
             s, w = db.is_known(tic, P, ev["tc"], ev["dur_d"] * 24, star["ra"], star["dec"])
             if s == "KNOWN":
@@ -129,11 +137,15 @@ def _vet_single_inner(args):
     rep["known_status"] = status
     record("1_known", status != "KNOWN", {"status": status, "reason": why})
     ncoin = ev.get("n_coincident", 1)
-    bad = ev["near_edge"] or ev["near_dump"] or ncoin >= COINCIDENT_MIN
+    nstar = sum(1 for e in res.get("events", []) if e.get("accepted"))
+    edge = ev["near_edge"] or ev["near_dump"]
+    bad = edge or ncoin >= COINCIDENT_MIN or nstar > MAX_EVENTS_PER_STAR
     record("2_systematics", not bad,
-           {"n_coincident_stars": ncoin, "reason": "" if not bad else
-            "event at gap/sector edge or momentum dump" if (ev["near_edge"] or ev["near_dump"]) else
-            f"{ncoin} different stars show an event within {COINCIDENT_D} d: spacecraft-wide systematic"})
+           {"n_coincident_stars": ncoin, "n_events_this_star": nstar, "reason": "" if not bad else
+            "event at gap/sector edge or momentum dump" if edge else
+            f"{ncoin} different stars show an event within {COINCIDENT_D} d: spacecraft-wide systematic"
+            if ncoin >= COINCIDENT_MIN else
+            f"{nstar} separate single events on this star: variability or an unmasked periodic signal"})
     record("3_shape", ev["shape_ok"], {"reason": ev["shape_reason"]})
     pmax = max(periods) if periods else 1000.0
     t14 = search.t14_max(pmax, star["R"], star["M"])
