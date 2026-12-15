@@ -39,7 +39,7 @@ jobs:
       - run: pip install -r requirements.txt
       - name: search + vet shard ${{ matrix.shard }}
         # stop 20 min before the job limit so the checkpoints still get uploaded
-        run: timeout 320m python -W ignore hunt_shard.py ${{ inputs.hunt }} --shard ${{ matrix.shard }} --nshards ${{ inputs.nshards }} --workers 4 ${{ inputs.tri == 'true' && ' ' || '--no-tri' }} || echo "stopped early (resumable)"
+        run: timeout 320m python -W ignore hunt_shard.py ${{ inputs.hunt }} --shard ${{ matrix.shard }} --nshards ${{ inputs.nshards }} --workers 4 ${{ inputs.tri == 'true' && ' ' || '--no-tri' }} || [ $? -eq 124 ]  # 124 = timeout: fine, resumable
       - name: survivors
         if: always()
         run: |

@@ -2,7 +2,11 @@
 .venv/
 __pycache__/
 *.pyc
-cache/
+# cache: only the static Prsa+2022 TESS EB catalog is versioned (its VizieR URL now 404s)
+cache/*
+!cache/known/
+cache/known/*
+!cache/known/tess_ebs_prsa2022.csv
 logs/
 results/
 *.log

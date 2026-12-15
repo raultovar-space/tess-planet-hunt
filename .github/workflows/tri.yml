@@ -36,7 +36,7 @@ jobs:
           python-version: "3.11"
           cache: pip
       - run: pip install -r requirements.txt
-      - run: timeout 330m env NUMBA_NUM_THREADS=4 python -W ignore tri_queue.py ${{ matrix.keys }} || echo "stopped early"
+      - run: timeout 330m env NUMBA_NUM_THREADS=4 python -W ignore tri_queue.py ${{ matrix.keys }} || [ $? -eq 124 ]
       - id: name
         if: always()
         run: echo "n=$(echo '${{ matrix.keys }}' | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
