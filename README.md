@@ -19,12 +19,13 @@ vetting status, a period–radius diagram against all known planets, and a sky m
 | Hunt | Targets | Searched | Notes |
 |---|---|---|---|
 | A: additional planets around known TESS hosts (SPOC 2-min) | 4,953 | 4,377 | 3,100 signals → 67 tracked candidates after 10-step vetting |
-| B: nearby M dwarfs that host no known TOI (FFI) | 2,000 | in progress on GitHub Actions | small planets around small stars |
-| C: single/duo transits (long periods) | – | not started | |
+| B: nearby M dwarfs that host no known TOI (FFI) | 2,000 | 789 (rest running on GitHub Actions) | 1 survivor so far: TIC 211437182, a 0.415 d, ~1.6 R⊕ ultra-short-period signal on a 0.59 R☉ M dwarf ~197 ly away, no prior TOI; false-positive test pending |
+| C: single/duo transits (long periods) | 3,393 stars seen in ≥2 TESS years | 3,393 | 680 events → 103 single events pass vetting; 1 duotransit with both events passing (TOI-4185, P = 36.6–1,758 d aliases, ~3.8 R⊕, FPP 0.19 / NFPP 0.10: needs follow-up) |
 
 Highlight: a 3.145 d, ~4.6 R⊕ signal **interior to the giant-planet candidate TOI-7387.01** (TIC 300381700), in the
 hot-Neptune desert: FPP 0.013, on target, independently recovered. A research note is in preparation.
-The pipeline also rejects its own signals: e.g. the KELT-11 and TOI-2170 signals were traced to systematics.
+The pipeline also rejects its own signals: e.g. the KELT-11 and TOI-2170 signals were traced to systematics, and in
+Hunt C 82 "transits" were vetoed because 3+ unrelated stars dipped at the same moment (spacecraft systematics).
 
 ## Contribute compute
 
