@@ -78,6 +78,8 @@ Set `ADS_API_TOKEN` to enable ADS full-text novelty checks. Caches and per-star 
 
 ## Cite
 
+Reproduce: [`notebooks/reproduce_toi7387.ipynb`](notebooks/reproduce_toi7387.ipynb) re-detects the TOI-7387 inner candidate from public TESS data.
+
 See `CITATION.cff`. Data: NASA TESS mission via MAST; NASA Exoplanet Archive; ExoFOP-TESS.
 
 ## License

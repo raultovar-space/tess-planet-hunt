@@ -1,0 +1,18 @@
+name: notebook
+on:
+  workflow_dispatch:
+  push:
+    paths: ["notebooks/**"]
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - run: pip install -r requirements.txt nbconvert ipykernel
+      - run: jupyter nbconvert --to notebook --execute notebooks/reproduce_toi7387.ipynb --output executed.ipynb --ExecutePreprocessor.timeout=3000
+      - uses: actions/upload-artifact@v4
+        with:
+          name: executed-notebook
+          path: notebooks/executed.ipynb
