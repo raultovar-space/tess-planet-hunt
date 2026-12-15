@@ -165,6 +165,22 @@ def _vet_single_inner(args):
     return key, rep
 
 
+def duo_partner_check():
+    """A duotransit is two events of one planet: if either event fails vetting, both fail."""
+    reps = {}
+    for p in glob.glob(os.path.join(VET_DIR, "C_*.json")):
+        r = json.load(open(p))
+        if r.get("type") == "duotransit":
+            reps.setdefault(r["tic"], []).append((p, r))
+    for pairs in reps.values():
+        bad = [r for _, r in pairs if not r.get("passed_all") and r.get("kill_step") != "duo_partner"]
+        for p, r in pairs:
+            if r.get("passed_all") and bad:
+                r["failed"].append(f"duo_partner: other event {bad[0]['key']} failed ({bad[0]['kill_step']})")
+                r["passed_all"], r["kill_step"] = False, "duo_partner"
+                json.dump(r, open(p, "w"), default=float)
+
+
 def tri_finished(prev):
     """True if a saved TRICERATOPS result needs no new run (success, skip, or a real error already retried once)."""
     if "error" not in prev:
@@ -222,6 +238,8 @@ def main():
         for f in as_completed(futs):
             key, rep = f.result()
             log.info(f"{key}: {'PASS' if rep.get('passed_all') else 'fail'} {rep.get('failed', [])[:1]}")
+    if "C" in hunts:
+        duo_partner_check()
     if a.no_tri:
         return
     # step 10: TRICERATOPS on full survivors, one at a time in a subprocess that may use `--tri-threads`
