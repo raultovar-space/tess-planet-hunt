@@ -103,6 +103,10 @@ def export(db, curves):
     reps = [r for r in (read(p) for p in glob.glob(os.path.join(STATE_DIR, "vet", "*.json"))) if r]
     dup = duplicates(os.path.join(STATE_DIR, "vet"))
     surv = [r for r in reps if r.get("passed_all") and r["key"] not in dup]
+    # Hunt C single events have no period and no TRICERATOPS test: only duotransits go on the atlas, one row per star
+    seen = set()
+    surv = [r for r in sorted(surv, key=lambda r: r["key"]) if r["hunt"] != "C" or
+            (r.get("type") == "duotransit" and r["tic"] not in seen and not seen.add(r["tic"]))]
     e_plx = pd.read_csv(os.path.join(CACHE, "tic_params.csv"), usecols=["ID", "e_plx"]).drop_duplicates("ID").set_index("ID")["e_plx"]
     ps = subprocess.run(["ps", "-Ao", "command"], capture_output=True, text=True).stdout.splitlines()
     running = any("python" in l.split()[0] and "orchestrator.py" in l for l in ps if l.strip())
