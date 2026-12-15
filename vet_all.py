@@ -19,7 +19,15 @@ import numpy as np
 
 from common import STATE_DIR, get_logger
 
+COINCIDENT_D, COINCIDENT_MIN = 0.25, 3  # chance rate is ~0.1 other star per event; 3+ stars at once = systematic
 VET_DIR = os.path.join(STATE_DIR, "vet")
+
+
+def coincident_counts(events):
+    """events: [(tic, tc)] -> {(tic, tc): number of distinct TICs with an event within COINCIDENT_D d}."""
+    tc = np.array([t for _, t in events])
+    tics = np.array([s for s, _ in events])
+    return {(s, t): len(set(tics[np.abs(tc - t) < COINCIDENT_D])) for s, t in events}
 TRI_DIR = os.path.join(STATE_DIR, "tri")
 for d in (VET_DIR, TRI_DIR):
     os.makedirs(d, exist_ok=True)
@@ -120,8 +128,12 @@ def _vet_single_inner(args):
                 break
     rep["known_status"] = status
     record("1_known", status != "KNOWN", {"status": status, "reason": why})
-    record("2_systematics", not (ev["near_edge"] or ev["near_dump"]),
-           {"reason": "event at gap/sector edge or momentum dump" if (ev["near_edge"] or ev["near_dump"]) else ""})
+    ncoin = ev.get("n_coincident", 1)
+    bad = ev["near_edge"] or ev["near_dump"] or ncoin >= COINCIDENT_MIN
+    record("2_systematics", not bad,
+           {"n_coincident_stars": ncoin, "reason": "" if not bad else
+            "event at gap/sector edge or momentum dump" if (ev["near_edge"] or ev["near_dump"]) else
+            f"{ncoin} different stars show an event within {COINCIDENT_D} d: spacecraft-wide systematic"})
     record("3_shape", ev["shape_ok"], {"reason": ev["shape_reason"]})
     pmax = max(periods) if periods else 1000.0
     t14 = search.t14_max(pmax, star["R"], star["M"])
@@ -184,13 +196,14 @@ def main():
                 key = f"{hunt}_{r['tic']}_{i}"
                 if not os.path.exists(os.path.join(VET_DIR, f"{key}.json")):
                     jobs.append((key, hunt, r["tic"], kind, s, cfg))
-    for p in (glob.glob(os.path.join(STATE_DIR, "C", "*.json")) if "C" in hunts else []):
-        r = json.load(open(p))
+    cres = [json.load(open(p)) for p in (glob.glob(os.path.join(STATE_DIR, "C", "*.json")) if "C" in hunts else [])]
+    ncoin = coincident_counts([(r["tic"], e["tc"]) for r in cres for e in r.get("events", []) if e.get("accepted")])
+    for r in cres:
         kind = "spoc" if os.path.exists(os.path.join(STATE_DIR, "A", f"{r['tic']}.json")) else "ffi"
         for i, ev in enumerate(e for e in r.get("events", []) if e.get("accepted")):
             key = f"C_{r['tic']}_{i}"
             if not os.path.exists(os.path.join(VET_DIR, f"{key}.json")):
-                cjobs.append((key, r["tic"], kind, r, ev))
+                cjobs.append((key, r["tic"], kind, r, dict(ev, n_coincident=ncoin[(r["tic"], ev["tc"])])))
     log.info(f"vetting {len(jobs)} periodic signals and {len(cjobs)} single events")
     with ProcessPoolExecutor(a.workers) as ex:
         futs = [ex.submit(_vet_periodic, j) for j in jobs] + [ex.submit(_vet_single, j) for j in cjobs]

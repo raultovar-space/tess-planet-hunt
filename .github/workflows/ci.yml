@@ -15,5 +15,7 @@ jobs:
       - run: pip install -r requirements.txt
       - name: dedupe logic
         run: python test_dedupe.py
+      - name: cross-star coincidence veto
+        run: python tests/test_coincident.py
       - name: injection-recovery (synthetic planet must be found)
         run: python -W ignore tests/test_injection.py
