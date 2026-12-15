@@ -1,0 +1,48 @@
+# TRICERATOPS false-positive probabilities for vetted survivors queued in queue/tri/ (8 runners in parallel).
+name: triceratops
+on:
+  workflow_dispatch:
+    inputs:
+      groups:
+        description: "number of parallel runners"
+        default: "8"
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      groups: ${{ steps.s.outputs.groups }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import glob, json, os
+          keys = sorted(os.path.basename(p)[:-5] for p in glob.glob("queue/tri/*.json"))
+          n = int("${{ inputs.groups }}")
+          print("groups=" + json.dumps([" ".join(keys[i::n]) for i in range(n) if keys[i::n]]))
+          PY
+  tri:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        keys: ${{ fromJSON(needs.plan.outputs.groups) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: timeout 330m env NUMBA_NUM_THREADS=4 python -W ignore tri_queue.py ${{ matrix.keys }} || echo "stopped early"
+      - id: name
+        if: always()
+        run: echo "n=$(echo '${{ matrix.keys }}' | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tri-${{ steps.name.outputs.n }}
+          path: state/tri/
+          if-no-files-found: ignore
